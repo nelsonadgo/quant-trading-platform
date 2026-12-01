@@ -7,9 +7,8 @@ from scipy.stats import norm
 from sklearn.ensemble import RandomForestRegressor # Cambiado a Regressor
 from datetime import datetime, timedelta
 
-# ---------------------------------------------------------
+
 # CONFIGURACIÓN DE LA API
-# ---------------------------------------------------------
 app = FastAPI(
     title="Quant Trading API",
     description="Motor de análisis financiero, opciones y predicción con Machine Learning",
@@ -19,7 +18,7 @@ app = FastAPI(
 # Permitir peticiones desde cualquier Frontend (CORS)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # Luego lo cambias en deploy atu dominio real
+    allow_origins=["*"], 
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -29,9 +28,8 @@ app.add_middleware(
 def read_root():
     return {"estado": "API Online", "timestamp": datetime.now()}
 
-# ---------------------------------------------------------
-# DATOS DE MERCADO E INDICADORES (PANDAS PURO)
-# ---------------------------------------------------------
+
+# DATOS DE MERCADO E INDICADORES
 @app.get("/api/v1/mercado/{ticker}")
 def obtener_datos_mercado(ticker: str, periodo: str = "1mo", intervalo: str = "1d"):
     try:
@@ -41,9 +39,14 @@ def obtener_datos_mercado(ticker: str, periodo: str = "1mo", intervalo: str = "1
         if historial.empty:
             raise HTTPException(status_code=404, detail=f"No se encontraron datos para {ticker}")
 
-        # Análisis Técnico con Pandas puro
+        # Análisis Técnico
         if len(historial) >= 20:
             historial['SMA_20'] = historial['Close'].rolling(window=20).mean()
+            
+            # Indicador 1: Bandas de Bollinger (20 periodos, 2 desviaciones estándar)
+            std_20 = historial['Close'].rolling(window=20).std()
+            historial['BB_Upper'] = historial['SMA_20'] + (2 * std_20)
+            historial['BB_Lower'] = historial['SMA_20'] - (2 * std_20)
             
             delta = historial['Close'].diff()
             ganancia = delta.clip(lower=0)
@@ -54,6 +57,14 @@ def obtener_datos_mercado(ticker: str, periodo: str = "1mo", intervalo: str = "1
             
             rs = ema_ganancia / ema_perdida
             historial['RSI_14'] = 100 - (100 / (1 + rs))
+
+        # Indicador 2: MACD (12, 26, 9)
+        if len(historial) >= 26:
+            ema_12 = historial['Close'].ewm(span=12, adjust=False).mean()
+            ema_26 = historial['Close'].ewm(span=26, adjust=False).mean()
+            historial['MACD'] = ema_12 - ema_26
+            historial['MACD_Signal'] = historial['MACD'].ewm(span=9, adjust=False).mean()
+            historial['MACD_Hist'] = historial['MACD'] - historial['MACD_Signal']
         
         historial.fillna(0, inplace=True)
         historial.index = historial.index.tz_localize(None).strftime('%Y-%m-%d %H:%M:%S')
@@ -64,12 +75,21 @@ def obtener_datos_mercado(ticker: str, periodo: str = "1mo", intervalo: str = "1
 
         columnas_exportar = ['Open', 'High', 'Low', 'Close', 'Volume']
         if 'SMA_20' in historial.columns:
-            columnas_exportar.extend(['SMA_20', 'RSI_14'])
+            columnas_exportar.extend(['SMA_20', 'RSI_14', 'BB_Upper', 'BB_Lower'])
+        if 'MACD' in historial.columns:
+            columnas_exportar.extend(['MACD', 'MACD_Signal', 'MACD_Hist'])
 
         respuesta = {
             "ticker": ticker.upper(),
             "precio_actual": round(precio_actual, 2),
             "variacion_pct": round(variacion_pct, 2),
+            "indicadores_actuales": {
+                "rsi_14": round(float(historial['RSI_14'].iloc[-1]), 2) if 'RSI_14' in historial.columns else None,
+                "bb_upper": round(float(historial['BB_Upper'].iloc[-1]), 2) if 'BB_Upper' in historial.columns else None,
+                "bb_lower": round(float(historial['BB_Lower'].iloc[-1]), 2) if 'BB_Lower' in historial.columns else None,
+                "macd": round(float(historial['MACD'].iloc[-1]), 4) if 'MACD' in historial.columns else None,
+                "macd_signal": round(float(historial['MACD_Signal'].iloc[-1]), 4) if 'MACD_Signal' in historial.columns else None,
+            },
             "datos_historicos": historial[columnas_exportar].to_dict(orient="index")
         }
         
@@ -78,9 +98,7 @@ def obtener_datos_mercado(ticker: str, periodo: str = "1mo", intervalo: str = "1
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# ---------------------------------------------------------
 # CALCULADORA DE OPCIONES (BLACK-SCHOLES)
-# ---------------------------------------------------------
 @app.get("/api/v1/opciones/black-scholes")
 def calcular_opcion_teorica(S: float, K: float, T: float, r: float, sigma: float, tipo: str = "call"):
     try:
@@ -106,9 +124,7 @@ def calcular_opcion_teorica(S: float, K: float, T: float, r: float, sigma: float
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# ---------------------------------------------------------
 # PREDICCIÓN MULTI-STEP (MACHINE LEARNING)
-# ---------------------------------------------------------
 @app.get("/api/v1/prediccion/{ticker}")
 def predecir_precio(ticker: str, dias_futuro: int = 15):
     """
@@ -126,8 +142,19 @@ def predecir_precio(ticker: str, dias_futuro: int = 15):
         if historial.empty:
             raise HTTPException(status_code=404, detail="Datos no encontrados")
 
-        # Ingeniería de Características
+        # Características
         historial['SMA_20'] = historial['Close'].rolling(window=20).mean()
+        
+        # Bandas de Bollinger y posición relativa del precio (%B) para ML
+        std_20 = historial['Close'].rolling(window=20).std()
+        historial['BB_Upper'] = historial['SMA_20'] + (2 * std_20)
+        historial['BB_Lower'] = historial['SMA_20'] - (2 * std_20)
+        historial['BB_Pos'] = (historial['Close'] - historial['BB_Lower']) / ((historial['BB_Upper'] - historial['BB_Lower']) + 1e-9)
+        
+        # MACD para capturar impulso en el modelo ML
+        ema_12 = historial['Close'].ewm(span=12, adjust=False).mean()
+        ema_26 = historial['Close'].ewm(span=26, adjust=False).mean()
+        historial['MACD'] = ema_12 - ema_26
         
         delta = historial['Close'].diff()
         ganancia = delta.clip(lower=0)
@@ -140,16 +167,17 @@ def predecir_precio(ticker: str, dias_futuro: int = 15):
         historial.dropna(inplace=True)
 
         # Creación de variables rezagadas (Lags)
-        # Miramos los últimos 30 días para predecir el futuro
+        # Vamos a mirar los últimos 30 días
         lags = 30
         datos_ml = pd.DataFrame(index=historial.index)
         
         for i in range(lags, 0, -1):
             datos_ml[f'Close_lag_{i}'] = historial['Close'].shift(i)
             datos_ml[f'RSI_lag_{i}'] = historial['RSI_14'].shift(i)
+            datos_ml[f'MACD_lag_{i}'] = historial['MACD'].shift(i)
+            datos_ml[f'BB_Pos_lag_{i}'] = historial['BB_Pos'].shift(i)
 
         # Crear el Target Multi-step
-        # Queremos predecir el precio exacto en los días 1, 2, ..., N
         target_cols = []
         for i in range(1, dias_futuro + 1):
             col_name = f'Target_day_{i}'
@@ -182,6 +210,8 @@ def predecir_precio(ticker: str, dias_futuro: int = 15):
              idx = lags - i 
              input_hoy.append(ultimos_dias['Close'].iloc[idx])
              input_hoy.append(ultimos_dias['RSI_14'].iloc[idx])
+             input_hoy.append(ultimos_dias['MACD'].iloc[idx])
+             input_hoy.append(ultimos_dias['BB_Pos'].iloc[idx])
         
         input_hoy = np.array(input_hoy).reshape(1, -1)
 

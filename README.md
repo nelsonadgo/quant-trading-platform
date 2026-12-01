@@ -1,97 +1,22 @@
-Quant Trading Platform 📈
-
-Una plataforma web full-stack para el análisis de mercados financieros, cálculo de primas de opciones y predicción de precios a futuro utilizando modelos de Machine Learning.
-
-🚀 Características Principales
-
-Extracción de Datos en Tiempo Real: Obtención de datos históricos de activos financieros (acciones, ETFs, futuros) mediante la API de Yahoo Finance.
-
-Análisis Técnico Automatizado: Cálculo de indicadores técnicos clave como la Media Móvil Simple (SMA) y el Índice de Fuerza Relativa (RSI).
-
-Calculadora de Opciones (Black-Scholes): Implementación matemática del modelo de Black-Scholes para estimar el precio teórico o "justo" de contratos de opciones financieras (Calls y Puts).
-
-Motor Predictivo de Machine Learning: Un modelo de regresión entrenado con datos históricos para proyectar la trayectoria del precio a corto y mediano plazo (1, 15 y 30 días).
-
-Visualización Profesional: Gráficos interactivos de velas japonesas impulsados por TradingView Lightweight Charts, integrados en una interfaz institucional modo oscuro.
-
-🧠 Arquitectura del Sistema
-
-El proyecto está dividido en dos ecosistemas principales:
-
-Backend (Python/FastAPI): Motor de cálculo de alto rendimiento que se encarga de la descarga de datos, procesamiento matemático de la matriz de precios, cálculos estocásticos (Black-Scholes) y entrenamiento del modelo de Machine Learning.
-
-Frontend (HTML/JS/CSS): Interfaz de usuario ligera servida a través de Node.js, que consume la API REST del backend para renderizar los datos de forma dinámica.
-
-🔮 El Modelo Predictivo: Random Forest Regressor
-
-Para las proyecciones de precio, la herramienta emplea un algoritmo Random Forest Regressor de scikit-learn.
-
-¿Por qué Random Forest?
-
-A diferencia de modelos secuenciales puros como las LSTM, Random Forest maneja muy bien el ruido inherente a los mercados financieros, no requiere un escalado exhaustivo de los datos y es capaz de capturar relaciones no lineales complejas sin el riesgo extremo de sobreajuste (overfitting) en conjuntos de datos ruidosos.
-
-¿Cómo funciona la predicción (Multi-step)?
-
-Generación de Rezagos (Lags): El modelo no mira el precio como un valor aislado, sino como una secuencia temporal. Genera una matriz de características (features) analizando el comportamiento del precio de cierre y el RSI de los últimos 30 días.
-
-Entrenamiento: Busca patrones entre la matriz de rezagos y los precios futuros reales (Targets a 1, 15 o 30 días).
-
-Inferencia: Toma los datos de mercado de hoy y los evalúa contra las "reglas" aprendidas por sus 100 árboles de decisión para emitir una estimación probabilística del precio a futuro.
-
-🧮 Calculadora de Opciones (Modelo Black-Scholes)
-
-El panel de opciones de la plataforma resuelve la ecuación diferencial estocástica de Black-Scholes. Los parámetros requeridos son:
-
-S (Spot Price): Precio actual del activo en el mercado (se autocompleta basado en la última vela del gráfico).
-
-K (Strike Price): Precio de ejercicio del contrato.
-
-T (Time to Expiration): Tiempo restante hasta el vencimiento del contrato, expresado en fracciones de año (ej. 30 días = 30/365 ≈ 0.082).
-
-r (Risk-Free Rate): Tasa de interés libre de riesgo anualizada (ej. rendimiento de los bonos del tesoro de EE.UU. a 10 años).
-
-σ (Volatility): Volatilidad implícita del activo (desviación estándar anualizada de los retornos).
-
-🛠️ Instalación y Uso
-
-1. Clonar el repositorio
-
+📈 Quant Trading Platform — Análisis Técnico, Opciones y Machine LearningPlataforma web full-stack de finanzas cuantitativas diseñada para analizar activos financieros en tiempo real, visualizar indicadores técnicos institucionales, proyectar precios a múltiples horizontes mediante Machine Learning y calcular el valor teórico de opciones financieras con el modelo Black-Scholes.🏗️ Arquitectura del ProyectoLa aplicación sigue una arquitectura desacoplada cliente-servidor:Backend (main.py — Python + FastAPI): Motor matemático y de datos desplegado en Render. Descarga series históricas desde Yahoo Finance (yfinance), calcula indicadores técnicos en Pandas puro, entrena modelos predictivos bajo demanda y expone una API REST documentada con Swagger (/docs).Frontend (quant-frontend/ — HTML5, CSS3, JavaScript): Dashboard interactivo desplegado en Vercel. Utiliza TradingView Lightweight Charts (v4.1.1) para renderizar velas japonesas, superposiciones técnicas, histogramas en escalas independientes y líneas de proyección, junto con notificaciones flotantes no bloqueantes y redimensionamiento automático.📊 Indicadores Técnicos ImplementadosTodos los indicadores se calculan directamente en el servidor con pandas y numpy, sin depender de librerías externas propensas a conflictos de compilación:Media Móvil Simple ($\text{SMA}_{20}$): Suaviza el ruido del precio en una ventana de 20 sesiones para identificar la dirección principal de la tendencia.Índice de Fuerza Relativa ($\text{RSI}_{14}$): Oscilador de momento (escala de $0$ a $100$) que detecta condiciones de sobrecompra ($> 70$) y sobreventa ($< 30$):
+$$\text{RSI} = 100 - \frac{100}{1 + \text{RS}}$$Bandas de Bollinger ($20, 2$): Miden la volatilidad y delimitan zonas dinámicas de soporte y resistencia alrededor de la $\text{SMA}_{20}$ utilizando dos desviaciones estándar ($\sigma_{20}$):
+$$\text{BB}_{\text{Upper}} = \text{SMA}_{20} + 2\sigma_{20}, \qquad \text{BB}_{\text{Lower}} = \text{SMA}_{20} - 2\sigma_{20}$$
+En el gráfico se visualizan como líneas discontinuas violetas envolviendo las velas japonesas.MACD ($12, 26, 9$): Indicador de impulso (momentum) y cambios de tendencia basado en la diferencia entre medias móviles exponenciales:
+$$\text{MACD} = \text{EMA}_{12} - \text{EMA}_{26}, \qquad \text{Signal} = \text{EMA}_{9}(\text{MACD}), \qquad \text{Hist} = \text{MACD} - \text{Signal}$$
+En el gráfico se dibuja el histograma en la franja inferior con una escala de precios independiente (verde para impulso positivo, rojo para negativo) para no distorsionar las velas.🤖 Modelo de Predicción Multi-Step (Machine Learning)El endpoint /api/v1/prediccion/{ticker}?dias_futuro=N permite proyectar el precio futuro a 1 día, 15 días o 30 días utilizando un modelo RandomForestRegressor (Multi-Output) de scikit-learn.Parámetros y Características (Features)Datos de entrenamiento: Se descargan los últimos 5 años de datos diarios del activo seleccionado.Ventana de rezagos (Lags): El modelo analiza una ventana móvil de los últimos 30 días ($t-30, \dots, t-1$) para predecir la trayectoria completa de los próximos $N$ días.Variables por cada día rezagado (4 métricas $\times$ 30 días = 120 features):Precio de cierre (Close): Nivel histórico del activo.$\text{RSI}_{14}$: Fuerza relativa y agotamiento del movimiento.$\text{MACD}$: Impulso y aceleración de la tendencia.Posición en Bandas de Bollinger (BB_Pos o $\%B$): Indica dónde se ubica el precio dentro del canal de volatilidad:
+$$\%B = \frac{\text{Close} - \text{BB}_{\text{Lower}}}{\text{BB}_{\text{Upper}} - \text{BB}_{\text{Lower}} + \epsilon}$$Configuración del modelo: RandomForestRegressor(n_estimators=100, random_state=42).Visualización: La trayectoria estimada se dibuja como una línea azul punteada que parte desde el último cierre histórico y se proyecta hacia el futuro, acompañada de la tendencia general (Alcista / Bajista) y la variación porcentual total estimada.🧮 Calculadora de Opciones (Black-Scholes)Incluye un módulo integrado que calcula el precio teórico justo de opciones europeas tipo Call y Put mediante la ecuación de Black-Scholes, autocompletando el precio Spot ($S$) con la cotización actual del activo consultado:$$C = S \cdot N(d_1) - K e^{-rT} \cdot N(d_2)$$$$P = K e^{-rT} \cdot N(-d_2) - S \cdot N(-d_1)$$donde:
+$$d_1 = \frac{\ln(S / K) + (r + \frac{1}{2}\sigma^2)T}{\sigma\sqrt{T}}, \qquad d_2 = d_1 - \sigma\sqrt{T}$$$S$: Precio actual del activo subyacente (Spot).$K$: Precio de ejercicio (Strike).$T$: Tiempo hasta el vencimiento (en años).$r$: Tasa de interés libre de riesgo anualizada.$\sigma$: Volatilidad anualizada del activo.✨ Ventajas de la HerramientaAnálisis Integral en un Solo Lugar: Combina gráficos profesionales, indicadores de tendencia/volatilidad/impulso, valoración de derivados y proyecciones de Machine Learning en una única interfaz.Entrenamiento Dinámico: El modelo se adapta en tiempo real a cualquier ticker disponible en Yahoo Finance (acciones como AAPL, ETFs como SPY o criptomonedas como BTC-USD).Arquitectura Ligera y Escalable: Sin dependencias pesadas de análisis técnico y lista para ejecutarse en entornos serverless o contenedores en la nube.Interfaz Limpia y Responsiva: Modo oscuro optimizado para lectura prolongada, redimensionamiento dinámico del gráfico y notificaciones no intrusivas.🚀 Instalación y Ejecución Local1. Backend (Python / FastAPI)# Clonar el repositorio
 git clone https://github.com/tu-usuario/quant-trading-platform.git
 cd quant-trading-platform
 
-
-2. Levantar el Backend (Python)
-
-Se recomienda utilizar un entorno virtual (venv).
-
-# Crear y activar entorno
+# Crear y activar entorno virtual
 python -m venv venv
-source venv/bin/activate  # En Windows: .\venv\Scripts\activate
+.\venv\Scripts\activate   # En Windows
+# source venv/bin/activate # En Linux/Mac
 
-# Instalar dependencias
-pip install fastapi uvicorn pandas numpy scipy scikit-learn yfinance
-
-# Iniciar servidor
+# Instalar dependencias y levantar el servidor
+pip install -r requirements.txt
 uvicorn main:app --reload
-
-
-La API estará disponible en http://127.0.0.1:8000. Puedes consultar la documentación interactiva (Swagger) en http://127.0.0.1:8000/docs.
-
-3. Levantar el Frontend (Node.js)
-
-cd quant-frontend
-npm install -g serve
-serve
-
-
-La aplicación web se ejecutará, por defecto, en http://localhost:3000.
-
-💡 Ventajas de la Herramienta
-
-Velocidad y Agilidad: FastAPI y Random Forest permiten realizar re-entrenamientos e inferencias bajo demanda en cuestión de milisegundos.
-
-Sinergia Quant: Unifica el análisis técnico visual, proyecciones basadas en datos (Machine Learning) y cálculos teóricos de derivados (Black-Scholes) en una sola terminal de operaciones.
-
-Arquitectura Desacoplada: El frontend y el backend operan de forma independiente, facilitando escalar cualquiera de las dos partes sin romper el sistema completo.
-
-Desarrollado como MVP para la exploración de modelos cuantitativos en finanzas.
+La documentación interactiva de la API estará disponible en http://127.0.0.1:8000/docs.2. Frontend (HTML / JS)cd quant-frontend
+npx serve
+(Si pruebas en local, asegúrate de apuntar URL_BACKEND en app.js a http://127.0.0.1:8000/api/v1).Aviso Legal (Disclaimer): Esta herramienta tiene fines estrictamente educativos, demostrativos y de análisis cuantitativo. Las proyecciones generadas por los modelos de Machine Learning y los cálculos teóricos no constituyen asesoramiento financiero ni garantía de rendimientos futuros.
